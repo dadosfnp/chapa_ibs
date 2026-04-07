@@ -1,0 +1,242 @@
+---
+title: "Untitled"
+format: html
+---
+
+
+```{r}
+library(googledrive)
+library(tidyverse)
+library(ipeadatar)
+library(writexl)
+library(readxl)
+library(sidrar)
+library(duckdb)
+library(readr)
+library(geobr)
+library(glue)
+library(DBI)
+library(sf)
+```
+
+
+# Chapa IBS
+
+```{r}
+
+chapa <- read_xlsx("Data/raw/cgibs_iss_icms.xlsx") |>
+    select(
+        cod_ibge,
+        chapa_ibs_cnm,
+        chapa_ibs_fnp
+    )
+
+```
+
+# População
+
+```{r}
+
+drive_auth('phillippi.alkmin@fnp.org.br')
+
+# ID do arquivo
+arquivo_id <- "1XMfuOCVVoxipHapRyYU2s9Ag3mMx2CYh"
+
+# Cria um local temporário no PC que será descartado depois
+caminho_temp <- tempfile(fileext = ".xlsx")
+
+# Baixa o arquivo para esse local temporário
+drive_download(
+  as_id(arquivo_id), 
+  path = caminho_temp, 
+  overwrite = TRUE
+)
+
+# População
+
+populacao_24 <- read_excel(caminho_temp) |>
+  filter(
+    Ano == 2024
+  ) |>
+  select(
+    cod_ibge = code_muni,
+    populacao_24 = Populacao 
+  )
+
+# Exclui o arquivo do diretório temporário
+if (file.exists(caminho_temp)) {
+  file.remove(caminho_temp)
+  cat("Arquivo temporário excluído com sucesso!")
+}
+
+```
+
+# Receita per capita
+
+```{r}
+
+drive_auth('phillippi.alkmin@fnp.org.br')
+
+# ID do arquivo
+arquivo_id <- "1z96k01FPzJbCOJ1VDmFWzLMsvgyI63pj"
+
+# Cria um local temporário no PC que será descartado depois
+caminho_temp <- tempfile(fileext = ".xlsx")
+
+# Baixa o arquivo para esse local temporário
+drive_download(
+  as_id(arquivo_id), 
+  path = caminho_temp, 
+  overwrite = TRUE
+)
+
+# População
+
+receita <- read_excel(caminho_temp) |>
+    select(
+        cod_ibge,
+        receita_pc,
+        receita,
+        trf
+    ) |>
+    mutate(
+        receita_propria = receita - trf
+    )
+
+# Exclui o arquivo do diretório temporário
+if (file.exists(caminho_temp)) {
+  file.remove(caminho_temp)
+  cat("Arquivo temporário excluído com sucesso!")
+}
+
+
+
+```
+
+# ICMS + ISS 
+
+```{r}
+
+drive_auth('phillippi.alkmin@fnp.org.br')
+
+# ID do arquivo
+arquivo_id <- "1X0B9R05S1sRSnYDKz1YUf9ydOjHw16z4"
+
+# Cria um local temporário no PC que será descartado depois
+caminho_temp <- tempfile(fileext = ".xlsx")
+
+# Baixa o arquivo para esse local temporário
+drive_download(
+  as_id(arquivo_id), 
+  path = caminho_temp, 
+  overwrite = TRUE
+)
+
+# População
+
+icms_iss <- read_excel(caminho_temp) |>
+    select(
+        cod_ibge,
+        itc_imp_ser,
+        trf_est_icm,
+        itc_imp_cms
+    ) |>
+    mutate(
+        trf_est_icm = trf_est_icm + itc_imp_cms
+    ) |>
+    select(
+        - itc_imp_cms
+    )
+
+# Exclui o arquivo do diretório temporário
+if (file.exists(caminho_temp)) {
+  file.remove(caminho_temp)
+  cat("Arquivo temporário excluído com sucesso!")
+}
+
+```
+
+# PIB
+
+
+```{r}
+
+drive_auth('phillippi.alkmin@fnp.org.br')
+
+# ID do arquivo
+arquivo_id <- "1qMawaS_7djYldMhdY_61s4A9WRVylfoN"
+
+# Cria um local temporário no PC que será descartado depois
+caminho_temp <- tempfile(fileext = ".xlsx")
+
+# Baixa o arquivo para esse local temporário
+drive_download(
+  as_id(arquivo_id), 
+  path = caminho_temp, 
+  overwrite = TRUE
+)
+
+# População
+
+pib <- read_excel(caminho_temp) |>
+    filter(
+        Ano == 2023
+    ) |>
+    select(
+        cod_ibge = "Código do Município",
+        #val_agg_ind = "Valor adicionado bruto da Indústria,\na preços correntes\n(R$ 1.000)",
+        #val_agg_ser = "Valor adicionado bruto dos Serviços,\na preços correntes \n- exceto Administração, defesa, educação e saúde públicas e #seguridade social\n(R$ 1.000)",
+        #imp = "Impostos, líquidos de subsídios, sobre produtos, \na preços correntes\n(R$ 1.000)",
+        pib = "Produto Interno Bruto, \na preços correntes\n(R$ 1.000)"
+    )
+
+# Exclui o arquivo do diretório temporário
+if (file.exists(caminho_temp)) {
+  file.remove(caminho_temp)
+  cat("Arquivo temporário excluído com sucesso!")
+}
+
+
+```
+
+# Dados Municipais 
+
+```{r}
+muns <- read_municipality(year = 2024) |>
+    select(
+        cod_ibge = code_muni,
+        nome_muni = name_muni,
+        uf = abbrev_state,
+        regiao = name_region
+    ) |>
+    st_drop_geometry()
+```
+
+# Juntando bancos 
+
+
+```{r}
+
+muns <- muns |>
+    left_join(
+        populacao_24
+    ) |>
+    left_join(
+        receita 
+    ) |>
+    left_join(
+        icms_iss
+    ) |>
+    left_join(
+        pib
+    ) |>
+    left_join(
+        chapa
+    )
+
+```
+
+
+```{r}
+saveRDS(muns, file = "Data/processed/dados.rds")
+```
